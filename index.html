@@ -114,6 +114,7 @@ header{grid-template-columns:minmax(0,1fr)}
 .newplace{display:flex;align-items:center;gap:8px;font-size:.88rem;color:var(--muted)}.newplace input{width:3.2em;text-align:center;text-transform:uppercase;padding:6px}
 .sugg button{text-align:left;padding:9px 10px;border:0;border-bottom:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
 .sugg button:last-child{border-bottom:0}
+.sugg .si{padding:8px 10px;border-bottom:1px solid var(--line)}.sugg .si:last-child{border-bottom:0}
 #fNewGame{justify-self:start}
 .check{display:flex;align-items:center;gap:10px}
 .hint{font-size:.8rem;color:var(--muted)}
@@ -212,6 +213,8 @@ body:not(.p-ins) .need-ins,body:not(.p-upd) .need-upd,body:not(.p-del) .need-del
 <dialog id="gameDlg"><form class="dlg" id="gameForm" method="dialog">
   <h2 id="gDlgTitle">Nowa gra</h2>
   <label class="field"><span>Nazwa</span><input id="gName" autocomplete="off" required></label>
+  <p class="hint err" id="gDup" hidden></p>
+  <div class="sugg" id="gSugg" hidden></div>
   <label class="check"><input type="checkbox" id="gPlayed"> <span>Grana</span></label>
   <p class="hint" id="gPlayedHint" hidden>Ma zapisane rozgrywki, więc jest grana.</p>
   <label class="field"><span>Posiadanie</span><select id="gOwn"><option value="none">brak</option><option value="owned">w posiadaniu</option><option value="former">była w posiadaniu</option><option value="wish">lista życzeń</option></select></label>
@@ -246,6 +249,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = n => n == null ? "—" : n.toFixed(2).replace(".", ",");
 const fmtR = n => (Math.round(n * 100) / 100).toString().replace(".", ",");
 const key = t => (t || "").trim().toLowerCase().replace(/\s+/g, " ");
+const fold = t => key(t).replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const OWN = { owned: "w posiadaniu", former: "była w posiadaniu", wish: "lista życzeń", none: "" };
 const plural = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 > 20)) ? b : c;
@@ -541,8 +545,19 @@ function openGame(id, presetName) {
   const canSave = g ? S.perm.update : S.perm.insert;
   for (const el of $("#gameForm").querySelectorAll("input,select")) el.disabled = !canSave || (el.id === "gPlayed" && hasPlays);
   $("#gSave").hidden = !canSave;
+  $("#gDup").hidden = true; $("#gSugg").hidden = true;
   if (!S.perm.delete) del.hidden = true;
   $("#gameDlg").showModal();
+}
+function gameSuggest() {
+  const raw = $("#gName").value, q = fold(raw), box = $("#gSugg"), warn = $("#gDup");
+  const dup = q && S.games.find(g => key(g.name) === key(raw) && g.id !== S.editGame);
+  warn.hidden = !dup; warn.textContent = dup ? `Gra „${dup.name}” już jest w bazie.` : "";
+  if (!$("#gSave").hidden) $("#gSave").disabled = !!dup;
+  const hits = q ? S.games.filter(g => fold(g.name).includes(q) && (!dup || g.id !== dup.id))
+    .sort((a, b) => (fold(b.name).startsWith(q) - fold(a.name).startsWith(q)) || a.name.localeCompare(b.name, "pl")).slice(0, 6) : [];
+  box.innerHTML = hits.length ? `<span class="sub si">Podobne w bazie:</span>` + hits.map(g => `<span class="si">${esc(g.name)}</span>`).join("") : "";
+  box.hidden = !hits.length;
 }
 function closeGame(newGame) {
   $("#gameDlg").close();
@@ -657,7 +672,7 @@ $("#fPlaceSugg").addEventListener("click", e => { const b = e.target.closest("[d
 $("#fPlaceSel").addEventListener("change", e => { S.fPlace = e.target.value; render(); });
 $("#fPTypeSel").addEventListener("change", e => { S.fPType = e.target.value; render(); });
 $("#fSugg").addEventListener("click", e => { const b = e.target.closest("[data-gid]"); if (b) setGame(S.games.find(g => g.id === b.dataset.gid)); });
-$("#fNewGame").addEventListener("click", () => { $("#playDlg").close(); S.gameFromPlay = true; openGame(null, ""); });
+$("#fNewGame").addEventListener("click", () => { $("#playDlg").close(); S.gameFromPlay = true; openGame(null, S.pickGame ? "" : $("#fGame").value.trim()); });
 $("#fEditGame").addEventListener("click", () => { const id = S.pickGame; if (!id) return; $("#playDlg").close(); S.gameFromPlay = true; openGame(id); });
 $("#playForm").addEventListener("submit", savePlay);
 $("#fCancel").addEventListener("click", () => $("#playDlg").close());
@@ -684,6 +699,7 @@ $("#fPlayers").addEventListener("change", e => {
   if (st) { st.dataset.val = ""; st.querySelector(".sv").textContent = "—"; }
 });
 $("#gameForm").addEventListener("submit", saveGame);
+$("#gName").addEventListener("input", gameSuggest);
 $("#gCancel").addEventListener("click", () => closeGame());
 $("#gameDlg").addEventListener("cancel", e => { e.preventDefault(); closeGame(); });
 $("#gDel").addEventListener("click", delGame);
