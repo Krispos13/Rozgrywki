@@ -165,7 +165,7 @@ body:not(.p-ins) .need-ins,body:not(.p-upd) .need-upd,body:not(.p-del) .need-del
       <label>Grana<select id="fPlayedSel"><option value="all">wszystkie</option><option value="yes">grane</option><option value="no">niegrane</option></select></label>
       <label>Posiadanie<select id="fOwnSel"><option value="all">wszystkie</option><option value="owned">w posiadaniu</option><option value="former">była w posiadaniu</option><option value="wish">lista życzeń</option><option value="none">brak</option></select></label>
       <label>Typ<select id="fTypeSel"><option value="all">wszystkie</option><option value="board">plansz./karc.</option><option value="rpg">RPG</option><option value="war">bitewniaki</option><option value="party">towarzyskie</option></select></label>
-      <div class="shame-row"><label class="shame"><input type="checkbox" id="fShame"> Półka wstydu</label><label class="shame"><input type="checkbox" id="fWant"> Chcę zagrać</label><span class="sub" id="gCount"></span></div>
+      <div class="shame-row"><label class="shame"><input type="checkbox" id="fShame"> Półka wstydu</label><label class="shame"><input type="checkbox" id="fWant"> Chcę zagrać</label><label class="shame"><select id="fPlanszeoSel"><option value="all">Planszeo</option><option value="yes">na Planszeo</option><option value="no">bez Planszeo</option></select></label><span class="sub" id="gCount"></span></div>
     </div>
   </header>
   <main id="view"><p class="empty">Wczytuję dziennik z bazy…</p></main>
@@ -218,6 +218,7 @@ body:not(.p-ins) .need-ins,body:not(.p-upd) .need-upd,body:not(.p-del) .need-del
   <label class="check"><input type="checkbox" id="gPlayed"> <span>Grana</span></label>
   <p class="hint" id="gPlayedHint" hidden>Ma zapisane rozgrywki, więc jest grana.</p>
   <label class="check"><input type="checkbox" id="gWant"> <span>Chcę zagrać</span></label>
+  <label class="check"><input type="checkbox" id="gPlanszeo"> <span>Na Planszeo</span></label>
   <label class="field"><span>Posiadanie</span><select id="gOwn"><option value="none">brak</option><option value="owned">w posiadaniu</option><option value="former">była w posiadaniu</option><option value="wish">lista życzeń</option></select></label>
   <label class="field"><span>Typ</span><select id="gType"><option value="board">planszowa / karciana</option><option value="rpg">RPG</option><option value="war">bitewniak</option><option value="party">towarzyska</option></select></label>
   <div class="actions">
@@ -255,7 +256,7 @@ const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOff
 const OWN = { owned: "w posiadaniu", former: "była w posiadaniu", wish: "lista życzeń", none: "" };
 const plural = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 > 20)) ? b : c;
 
-const S = { session: null, perm: {}, types: [], owns: [], levels: [], permRows: null, plays: [], players: [], games: [], tab: "ranking", q: "", fPlayed: "all", fOwn: "all", fType: "all", fPType: "all", fShame: false, fWant: false,
+const S = { session: null, perm: {}, types: [], owns: [], levels: [], permRows: null, plays: [], players: [], games: [], tab: "ranking", q: "", fPlayed: "all", fOwn: "all", fType: "all", fPType: "all", fShame: false, fWant: false, fPlanszeo: "all",
   editPlay: null, editGame: null, gameFromPlay: false, loaded: { all: false }, loadErr: false, places: [], fPlace: "all" };
 const tabs = ["ranking", "plays", "games", "places", "players", "info", "perms"];
 
@@ -282,7 +283,8 @@ function gameStats() {
     g.isPlayed = g.plays.length > 0 || !!g.played;
     g.own = g.ownership || "none";
     g.kind = g.type || "board";
-    g.shame = g.own === "owned" && !g.isPlayed;
+    g.owned = g.own === "owned" || g.own === "sale";
+    g.shame = g.owned && !g.isPlayed;
   }
   return [...m.values()];
 }
@@ -348,8 +350,8 @@ function render() {
         ${a == null ? '<span class="score none">—</span>' : `<span class="score ${ownAny ? "" : "carried"}">${fmt(a)}</span>`}</div>`;
     }).join("")}</div>` : '<p class="empty">Nic nie pasuje do wyszukiwania.</p>';
   } else if (S.tab === "games") {
-    const list = G.filter(g => match(g) && (!S.fWant || g.want) && (S.fType === "all" || g.kind === S.fType) && (S.fShame ? g.shame :
-      (S.fPlayed === "all" || (S.fPlayed === "yes") === g.isPlayed) && (S.fOwn === "all" || g.own === S.fOwn)))
+    const list = G.filter(g => match(g) && (!S.fWant || g.want) && (S.fPlanszeo === "all" || (S.fPlanszeo === "yes") === g.planszeo) && (S.fType === "all" || g.kind === S.fType) && (S.fShame ? g.shame :
+      (S.fPlayed === "all" || (S.fPlayed === "yes") === g.isPlayed) && (S.fOwn === "all" || g.own === S.fOwn || (S.fOwn === "owned" && g.owned))))
       .sort((a, b) => a.name.localeCompare(b.name, "pl"));
     $("#gCount").textContent = `${list.length} z ${G.length} gier`;
     v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="r">Partii</span><span class="r">Pkt</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" data-game="${esc(g.id)}">
@@ -367,9 +369,10 @@ function render() {
       ["Partie", S.plays.reduce((s, p) => s + (Number(p.count) || 1), 0)],
       ["Gry w bazie", G.length],
       ["Gry zagrane", G.filter(g => g.isPlayed).length],
-      ["Gry posiadane", G.filter(g => g.own === "owned").length],
+      ["Gry posiadane", G.filter(g => g.owned).length],
       ["Lista życzeń", G.filter(g => g.own === "wish").length],
       ["Chcę zagrać", G.filter(g => g.want).length],
+      ["Na Planszeo", G.filter(g => g.planszeo).length],
       ["Półka wstydu", G.filter(g => g.shame).length]];
     v.innerHTML = `<div class="list">${stats.map(([k, n]) => `<div class="row" style="cursor:default"><span>${k}</span><span class="score">${n}</span></div>`).join("")}</div>`
       + `<p class="sub" style="margin-top:14px">${S.session ? `Zalogowano: ${esc(S.session.email)}${S.perm.level ? ` (${esc(S.perm.level)})` : " (brak uprawnień)"}` : "Nie zalogowano. Przeglądanie bez konta."}</p>`;
@@ -529,6 +532,7 @@ function openGame(id, presetName) {
   $("#gPlayedHint").hidden = !hasPlays;
   $("#gOwn").value = g ? g.own : "none";
   $("#gWant").checked = !!(g && g.want);
+  $("#gPlanszeo").checked = !!(g && g.planszeo);
   $("#gType").value = g ? g.kind : "board";
   $("#gStats").hidden = !hasPlays;
   const del = $("#gDel"); del.hidden = !g || hasPlays; del.classList.remove("armed"); del.textContent = "Usuń";
@@ -579,7 +583,7 @@ async function saveGame(e) {
   const dup = gameByName(name);
   if (dup && dup.id !== S.editGame) { toast(`Gra „${dup.name}” już jest w bazie.`); return; }
   const old = S.editGame ? S.games.find(g => g.id === S.editGame) : null;
-  const body = { name, played_manual: $("#gPlayed").disabled ? !!(old && old.played) : $("#gPlayed").checked, ownership_code: $("#gOwn").value, want_to_play: $("#gWant").checked, type_code: $("#gType").value };
+  const body = { name, played_manual: $("#gPlayed").disabled ? !!(old && old.played) : $("#gPlayed").checked, ownership_code: $("#gOwn").value, want_to_play: $("#gWant").checked, on_planszeo: $("#gPlanszeo").checked, type_code: $("#gType").value };
   $("#gSave").disabled = true;
   try {
     let gid = old && old.id;
@@ -587,7 +591,7 @@ async function saveGame(e) {
     else gid = (await db.insert("games", [body]))[0].id;
     toast(old ? "Zapisano grę." : `Dodano grę ${name}.`);
     await loadAll();
-    closeGame({ id: gid, name, played: body.played_manual, ownership: body.ownership_code, want: body.want_to_play, type: body.type_code });
+    closeGame({ id: gid, name, played: body.played_manual, ownership: body.ownership_code, want: body.want_to_play, planszeo: body.on_planszeo, type: body.type_code });
   } catch (err) { writeErr(err); $("#gSave").disabled = false; }
 }
 async function delGame() {
@@ -616,6 +620,7 @@ $("#fOwnSel").addEventListener("change", e => { S.fOwn = e.target.value; render(
 $("#fTypeSel").addEventListener("change", e => { S.fType = e.target.value; render(); });
 $("#fShame").addEventListener("change", e => { S.fShame = e.target.checked; render(); });
 $("#fWant").addEventListener("change", e => { S.fWant = e.target.checked; render(); });
+$("#fPlanszeoSel").addEventListener("change", e => { S.fPlanszeo = e.target.value; render(); });
 $("#view").addEventListener("click", e => {
   const g = e.target.closest("[data-game]"); if (g) return openGame(g.dataset.game);
   const pl = e.target.closest("[data-place]"); if (pl) return openPlace(pl.dataset.place);
@@ -785,7 +790,7 @@ async function loadAll() {
       db.all("players", "*", "id"), db.all("places", "*", "id"), db.all("game_types", "*", "sort"),
       db.all("ownership_statuses", "*", "sort"), db.all("permission_levels", "code,name,sort", "sort")]);
     S.types = types; S.owns = owns; S.levels = levels;
-    S.games = games.map(g => ({ id: g.id, name: g.name, played: g.played_manual, ownership: g.ownership_code, want: !!g.want_to_play, type: g.type_code }));
+    S.games = games.map(g => ({ id: g.id, name: g.name, played: g.played_manual, ownership: g.ownership_code, want: !!g.want_to_play, planszeo: !!g.on_planszeo, type: g.type_code }));
     const byPlay = new Map();
     S.plays = plays.map(p => {
       const x = { id: p.id, gameId: p.game_id, placeId: p.place_id, date: p.play_date, count: p.play_count, notes: p.notes,
