@@ -232,7 +232,7 @@ body:not(.p-ins) .need-ins,body:not(.p-upd) .need-upd,body:not(.p-del) .need-del
   <label class="check"><input type="checkbox" id="gIsExp"> <span>Dodatek</span></label>
   <label class="field"><span>Cena (zł)</span><input id="gPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
   <label class="field"><span>Typ</span><select id="gType"><option value="board">planszowa / karciana</option><option value="rpg">RPG</option><option value="war">bitewniak</option><option value="party">towarzyska</option></select></label>
-  <div class="field" id="gItemsBox" hidden><span>Skład</span><div id="gItems"></div><div class="with-btn need-ins"><input id="gItemName" autocomplete="off" placeholder="Nazwa"><button type="button" class="btn" id="gItemAdd">Dodaj</button></div></div>
+  <div class="field" id="gItemsBox" hidden><span>Skład</span><div id="gItems"></div><div class="with-btn need-ins"><input id="gItemName" list="gParentList" autocomplete="off" placeholder="Nazwa"><button type="button" class="btn" id="gItemAdd">Dodaj</button></div></div>
   <div class="actions">
     <button type="button" class="btn danger need-del" id="gDel" hidden>Usuń</button>
     <button type="button" class="btn need-ins" id="gAddPlay" hidden>+ Rozgrywka</button>
@@ -592,11 +592,18 @@ function openGame(id, presetName) {
 function renderItems(gid) {
   const list = S.items.filter(x => x.game_id === gid);
   const opts = sel => S.owns.map(o => `<option value="${esc(o.code)}" ${o.code === sel ? "selected" : ""}>${esc(o.name)}</option>`).join("");
-  $("#gItems").innerHTML = list.map(x => `<div class="irow" data-item="${esc(x.id)}"><span>${esc(x.name)}</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="cena" data-item-price value="${x.price == null ? "" : x.price}" ${S.perm.update ? "" : "disabled"}><select data-item-own ${S.perm.update ? "" : "disabled"}>${opts(x.ownership_code)}</select>${S.perm.delete ? '<button type="button" class="btn danger" data-item-del>Usuń</button>' : "<span></span>"}</div>`).join("");
+  const kids = S.games.filter(x => x.parentId === gid).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  $("#gItems").innerHTML = kids.map(x => `<div class="irow" data-kid="${esc(x.id)}"><span>${esc(x.name)}</span><span></span><span></span>${S.perm.update ? '<button type="button" class="btn danger" data-kid-del>Odepnij</button>' : "<span></span>"}</div>`).join("") + list.map(x => `<div class="irow" data-item="${esc(x.id)}"><span>${esc(x.name)}</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="cena" data-item-price value="${x.price == null ? "" : x.price}" ${S.perm.update ? "" : "disabled"}><select data-item-own ${S.perm.update ? "" : "disabled"}>${opts(x.ownership_code)}</select>${S.perm.delete ? '<button type="button" class="btn danger" data-item-del>Usuń</button>' : "<span></span>"}</div>`).join("");
 }
 async function addItem() {
   const name = $("#gItemName").value.trim().replace(/\s+/g, " ");
   if (!name || !S.editGame) return;
+  const ex = S.games.find(x => key(x.name) === key(name) && x.id !== S.editGame);
+  if (ex) {
+    try { await db.update("games", "id=eq." + encodeURIComponent(ex.id), { parent_id: S.editGame }); ex.parentId = S.editGame; $("#gItemName").value = ""; renderItems(S.editGame); render(); }
+    catch (err) { writeErr(err); }
+    return;
+  }
   try { const r = await db.insert("game_items", [{ game_id: S.editGame, name }]); S.items.push(r[0]); $("#gItemName").value = ""; renderItems(S.editGame); }
   catch (err) { writeErr(err); }
 }
@@ -776,6 +783,13 @@ $("#gItems").addEventListener("change", async e => {
   catch (err) { writeErr(err); e.target.value = it.ownership_code; }
 });
 $("#gItems").addEventListener("click", async e => {
+  const k = e.target.closest("[data-kid-del]");
+  if (k) {
+    const id = k.closest("[data-kid]").dataset.kid, gm = S.games.find(x => x.id === id);
+    try { await db.update("games", "id=eq." + encodeURIComponent(id), { parent_id: null }); gm.parentId = null; renderItems(S.editGame); render(); }
+    catch (err) { writeErr(err); }
+    return;
+  }
   const b = e.target.closest("[data-item-del]"); if (!b) return;
   if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Na pewno?"; return; }
   const id = b.closest("[data-item]").dataset.item;
