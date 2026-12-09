@@ -360,7 +360,8 @@ function render() {
     }).join("")}</div>` : '<p class="empty">Nic nie pasuje do wyszukiwania.</p>';
   } else if (S.tab === "games") {
     const byId = new Map(G.map(g => [g.id, g]));
-    const rows = G.map(g => ({ ...g, gameId: g.id, group: "", exp: false, sys: !!g.isGroup }))
+    const hasItems = new Set(S.items.map(x => x.game_id));
+    const rows = G.map(g => ({ ...g, gameId: g.id, group: hasItems.has(g.id) ? g.name : "", exp: false, sys: !!g.isGroup, base: hasItems.has(g.id) }))
       .concat(S.items.filter(x => byId.has(x.game_id)).map(x => {
         const pg = byId.get(x.game_id), own = x.ownership_code || "none", owned = own === "owned" || own === "sale";
         return { id: x.id, gameId: pg.id, name: x.name, type: pg.type, kind: pg.kind, own, owned, isPlayed: !!x.played, want: !!x.want_to_play,
@@ -373,7 +374,7 @@ function render() {
     const value = list.filter(g => ownCodes.includes(g.own)).reduce((sum, g) => sum + (g.price || 0), 0);
     $("#gCount").textContent = `${list.length} z ${rows.length} · ${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
     v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="grp">Grupa</span><span>Typ</span><span class="r">Partii</span><span class="r">Pkt</span><span class="r">Cena</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" data-game="${esc(g.gameId)}">
-      <span class="name own-${esc(g.own)}">${esc(g.name)}${typeTag(g.type)}</span><span class="meta grp">${esc(g.group)}</span><span class="meta">${g.sys ? "system" : g.exp ? "dodatek" : ""}</span><span class="meta r">${g.total ?? ""}</span>
+      <span class="name own-${esc(g.own)}">${esc(g.name)}${typeTag(g.type)}</span><span class="meta grp">${esc(g.group)}</span><span class="meta">${g.sys ? "system" : g.exp ? "dodatek" : g.base ? "podstawowa" : ""}</span><span class="meta r">${g.total ?? ""}</span>
       ${g.score == null ? '<span class="score none"></span>' : `<span class="score">${fmt(g.score)}</span>`}<span class="meta r">${g.price == null ? "" : fmt(g.price)}</span></div>`).join("")}</div>`
       : '<p class="empty">Żadna gra nie pasuje do filtrów.</p>');
   } else if (S.tab === "places") {
