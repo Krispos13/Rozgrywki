@@ -227,7 +227,7 @@ body:not(.p-ins) .need-ins,body:not(.p-upd) .need-upd,body:not(.p-del) .need-del
   <label class="check"><input type="checkbox" id="gWant"> <span>Chcę zagrać</span></label>
   <label class="check"><input type="checkbox" id="gPlanszeo"> <span>Na Planszeo</span></label>
   <label class="field"><span>Posiadanie</span><select id="gOwn"><option value="none">brak</option><option value="owned">w posiadaniu</option><option value="former">była w posiadaniu</option><option value="wish">lista życzeń</option></select></label>
-  <label class="field"><span>Grupa</span><input id="gParent" list="gParentList" autocomplete="off"><datalist id="gParentList"></datalist></label>
+  <label class="field"><span>Grupa</span><select id="gParent"></select><datalist id="gParentList"></datalist></label>
   <label class="check"><input type="checkbox" id="gIsGroup"> <span>System</span></label>
   <label class="check"><input type="checkbox" id="gIsExp"> <span>Dodatek</span></label>
   <label class="field"><span>Cena (zł)</span><input id="gPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
@@ -561,7 +561,9 @@ function openGame(id, presetName) {
   $("#gIsGroup").checked = !!(g && g.isGroup);
   $("#gIsExp").checked = !!(g && g.isExp);
   $("#gParentList").innerHTML = S.games.filter(x => !g || x.id !== g.id).map(x => x.name).sort((a, b) => a.localeCompare(b, "pl")).map(n => `<option value="${esc(n)}">`).join("");
-  $("#gParent").value = g && g.parentId ? (S.games.find(x => x.id === g.parentId) || {}).name || "" : "";
+  const sys = S.games.filter(x => (x.isGroup || (g && x.id === g.parentId)) && (!g || x.id !== g.id)).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  $("#gParent").innerHTML = '<option value="">—</option>' + sys.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+  $("#gParent").value = g && g.parentId ? g.parentId : "";
   $("#gType").value = g ? g.kind : "board";
   $("#gItemsBox").hidden = !g || (!S.perm.insert && !S.items.some(x => x.game_id === g.id));
   $("#gItemName").value = "";
@@ -633,9 +635,7 @@ async function saveGame(e) {
   const dup = gameByName(name);
   if (dup && dup.id !== S.editGame) { toast(`Gra „${dup.name}” już jest w bazie.`); return; }
   const old = S.editGame ? S.games.find(g => g.id === S.editGame) : null;
-  const pName = $("#gParent").value.trim(), parent = pName ? S.games.find(x => key(x.name) === key(pName) && x.id !== S.editGame) : null;
-  if (pName && !parent) { toast(`Nie ma gry „${pName}”.`); return; }
-  const body = { parent_id: parent ? parent.id : null, is_group: $("#gIsGroup").checked, is_expansion: $("#gIsExp").checked, name, played_manual: $("#gPlayed").disabled ? !!(old && old.played) : $("#gPlayed").checked, ownership_code: $("#gOwn").value, want_to_play: $("#gWant").checked, on_planszeo: $("#gPlanszeo").checked, price: $("#gPrice").value === "" ? null : Number($("#gPrice").value), type_code: $("#gType").value };
+  const body = { parent_id: $("#gParent").value || null, is_group: $("#gIsGroup").checked, is_expansion: $("#gIsExp").checked, name, played_manual: $("#gPlayed").disabled ? !!(old && old.played) : $("#gPlayed").checked, ownership_code: $("#gOwn").value, want_to_play: $("#gWant").checked, on_planszeo: $("#gPlanszeo").checked, price: $("#gPrice").value === "" ? null : Number($("#gPrice").value), type_code: $("#gType").value };
   $("#gSave").disabled = true;
   try {
     let gid = old && old.id;
