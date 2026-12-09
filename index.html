@@ -359,7 +359,8 @@ function render() {
     const list = G.filter(g => match(g) && (!S.fWant || g.want) && (!S.fPlanszeo || !g.planszeo) && (!S.fNoPrice || g.price == null) && (S.fType === "all" || g.kind === S.fType) && (S.fShame ? g.shame :
       (S.fPlayed === "all" || (S.fPlayed === "yes") === g.isPlayed) && (S.fOwn === "all" || g.own === S.fOwn || (S.fOwn === "owned" && g.owned))))
       .sort((a, b) => S.fSort === "name" || a.price === b.price ? a.name.localeCompare(b.name, "pl") : a.price == null ? 1 : b.price == null ? -1 : S.fSort === "priceAsc" ? a.price - b.price : b.price - a.price);
-    $("#gCount").textContent = `${list.length} z ${G.length} gier`;
+    const value = list.reduce((sum, g) => sum + (g.price || 0) + S.items.filter(x => x.game_id === g.id && (x.ownership_code === "owned" || x.ownership_code === "sale")).reduce((t, x) => t + (Number(x.price) || 0), 0), 0);
+    $("#gCount").textContent = `${list.length} z ${G.length} gier · ${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
     v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="r">Partii</span><span class="r">Pkt</span><span class="r">Cena</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" data-game="${esc(g.id)}">
       <span class="name own-${esc(g.own)}">${esc(g.name)}${typeTag(g.type)}</span><span class="meta r">${g.total}</span>
       ${g.score == null ? '<span class="score none"></span>' : `<span class="score">${fmt(g.score)}</span>`}<span class="meta r">${g.price == null ? "" : fmt(g.price)}</span></div>`).join("")}</div>`
