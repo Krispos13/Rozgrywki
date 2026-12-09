@@ -55,7 +55,9 @@ input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid v
 .row.play .cnt{grid-area:cnt;text-align:right}
 .row.play .date{grid-area:date}.row.play .name{grid-area:name}.row.play .who{grid-area:who}.row.play .score{grid-area:score}
 .row.place{grid-template-columns:4ch minmax(0,1fr) 6ch}
-.row.game{grid-template-columns:minmax(0,1fr) 6ch 5ch 8ch}
+.row.game{grid-template-columns:minmax(0,1fr) minmax(0,12rem) 9ch 6ch 5ch 8ch}
+.row.game .grp{overflow:hidden;text-overflow:ellipsis;padding-left:12px}
+@media (max-width:640px){.row.game{grid-template-columns:minmax(0,1fr) 5ch 5ch 10ch;row-gap:0;grid-template-areas:"name name name typ" "grp cnt score price"}.row.game>:nth-child(3){text-align:right}.row.game>:nth-child(1){grid-area:name}.row.game>:nth-child(2){grid-area:grp}.row.game>:nth-child(3){grid-area:typ}.row.game>:nth-child(4){grid-area:cnt}.row.game>:nth-child(5){grid-area:score}.row.game>:nth-child(6){grid-area:price}}
 .filters label.shame{display:flex;align-items:center;gap:8px}
 .own-owned{color:var(--accent)}.own-wish{color:var(--wood)}.own-former{color:var(--muted);font-weight:500}
 .row.head{cursor:default;color:var(--muted);padding-block:3px}
@@ -357,14 +359,21 @@ function render() {
         ${a == null ? '<span class="score none">—</span>' : `<span class="score ${ownAny ? "" : "carried"}">${fmt(a)}</span>`}</div>`;
     }).join("")}</div>` : '<p class="empty">Nic nie pasuje do wyszukiwania.</p>';
   } else if (S.tab === "games") {
-    const list = G.filter(g => match(g) && (!S.fWant || g.want) && (!S.fPlanszeo || !g.planszeo) && (!S.fNoPrice || g.price == null) && (S.fType === "all" || g.kind === S.fType) && (S.fShame ? g.shame :
+    const byId = new Map(G.map(g => [g.id, g]));
+    const rows = G.filter(g => !g.isGroup).map(g => ({ ...g, gameId: g.id, group: "", exp: false }))
+      .concat(S.items.filter(x => byId.has(x.game_id)).map(x => {
+        const pg = byId.get(x.game_id), own = x.ownership_code || "none", owned = own === "owned" || own === "sale";
+        return { id: x.id, gameId: pg.id, name: x.name, type: pg.type, kind: pg.kind, own, owned, isPlayed: !!x.played, want: !!x.want_to_play,
+          planszeo: !!x.on_planszeo, price: x.price == null ? null : Number(x.price), shame: owned && !x.played, total: null, score: null, group: pg.name, exp: !!x.is_expansion };
+      }));
+    const list = rows.filter(g => (match(g) || (q && key(g.group).includes(q))) && (!S.fWant || g.want) && (!S.fPlanszeo || !g.planszeo) && (!S.fNoPrice || g.price == null) && (S.fType === "all" || g.kind === S.fType) && (S.fShame ? g.shame :
       (S.fPlayed === "all" || (S.fPlayed === "yes") === g.isPlayed) && (S.fOwn === "all" || g.own === S.fOwn || (S.fOwn === "owned" && g.owned))))
       .sort((a, b) => S.fSort === "name" || a.price === b.price ? a.name.localeCompare(b.name, "pl") : a.price == null ? 1 : b.price == null ? -1 : S.fSort === "priceAsc" ? a.price - b.price : b.price - a.price);
     const ownCodes = S.fOwn === "all" || S.fOwn === "owned" ? ["owned", "sale"] : [S.fOwn];
-    const value = list.filter(g => ownCodes.includes(g.own)).reduce((sum, g) => sum + (g.price || 0) + S.items.filter(x => x.game_id === g.id && ownCodes.includes(x.ownership_code)).reduce((t, x) => t + (Number(x.price) || 0), 0), 0);
-    $("#gCount").textContent = `${list.length} z ${G.length} gier · ${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
-    v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="r">Partii</span><span class="r">Pkt</span><span class="r">Cena</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" data-game="${esc(g.id)}">
-      <span class="name own-${esc(g.own)}">${esc(g.name)}${typeTag(g.type)}</span><span class="meta r">${g.total}</span>
+    const value = list.filter(g => ownCodes.includes(g.own)).reduce((sum, g) => sum + (g.price || 0), 0);
+    $("#gCount").textContent = `${list.length} z ${rows.length} · ${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
+    v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="grp">Grupa</span><span>Typ</span><span class="r">Partii</span><span class="r">Pkt</span><span class="r">Cena</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" data-game="${esc(g.gameId)}">
+      <span class="name own-${esc(g.own)}">${esc(g.name)}${typeTag(g.type)}</span><span class="meta grp">${esc(g.group)}</span><span class="meta">${g.exp ? "dodatek" : "podstawowa"}</span><span class="meta r">${g.total ?? ""}</span>
       ${g.score == null ? '<span class="score none"></span>' : `<span class="score">${fmt(g.score)}</span>`}<span class="meta r">${g.price == null ? "" : fmt(g.price)}</span></div>`).join("")}</div>`
       : '<p class="empty">Żadna gra nie pasuje do filtrów.</p>');
   } else if (S.tab === "places") {
@@ -838,7 +847,7 @@ async function loadAll() {
       db.all("players", "*", "id"), db.all("places", "*", "id"), db.all("game_types", "*", "sort"),
       db.all("ownership_statuses", "*", "sort"), db.all("permission_levels", "code,name,sort", "sort"), db.all("game_items", "*", "created_at")]);
     S.types = types; S.owns = owns; S.levels = levels; S.items = items;
-    S.games = games.map(g => ({ id: g.id, name: g.name, played: g.played_manual, ownership: g.ownership_code, want: !!g.want_to_play, planszeo: !!g.on_planszeo, price: g.price == null ? null : Number(g.price), type: g.type_code }));
+    S.games = games.map(g => ({ id: g.id, name: g.name, played: g.played_manual, ownership: g.ownership_code, want: !!g.want_to_play, planszeo: !!g.on_planszeo, isGroup: !!g.is_group, price: g.price == null ? null : Number(g.price), type: g.type_code }));
     const byPlay = new Map();
     S.plays = plays.map(p => {
       const x = { id: p.id, gameId: p.game_id, placeId: p.place_id, date: p.play_date, count: p.play_count, notes: p.notes,
