@@ -245,6 +245,23 @@ body:not(.p-ins) .need-ins,body:not(.p-upd) .need-upd,body:not(.p-del) .need-del
   </div>
 </form></dialog>
 
+<dialog id="itemDlg"><form class="dlg" id="itemForm" method="dialog">
+  <h2 id="iDlgTitle"></h2>
+  <label class="field"><span>Nazwa</span><input id="iName" autocomplete="off" required></label>
+  <label class="field"><span>Należy do</span><select id="iGame"></select></label>
+  <label class="check"><input type="checkbox" id="iExp"> <span>Dodatek</span></label>
+  <label class="check"><input type="checkbox" id="iPlayed"> <span>Grana</span></label>
+  <label class="check"><input type="checkbox" id="iWant"> <span>Chcę zagrać</span></label>
+  <label class="check"><input type="checkbox" id="iPlanszeo"> <span>Na Planszeo</span></label>
+  <label class="field"><span>Posiadanie</span><select id="iOwn"></select></label>
+  <label class="field"><span>Cena (zł)</span><input id="iPrice" type="number" min="0" step="0.01" inputmode="decimal"></label>
+  <div class="actions">
+    <button type="button" class="btn danger need-del" id="iDel">Usuń</button>
+    <button type="button" class="btn" id="iCancel">Zamknij</button>
+    <button type="submit" class="btn primary" id="iSave">Zapisz</button>
+  </div>
+</form></dialog>
+
 <dialog id="loginDlg"><form class="dlg" id="loginForm" method="dialog">
   <h2>Logowanie</h2>
   <p class="hint">Logowanie jest potrzebne tylko do dodawania i edycji. Przeglądanie działa bez konta.</p>
@@ -264,6 +281,7 @@ const fmt = n => n == null ? "—" : n.toFixed(2).replace(".", ",");
 const fmtR = n => (Math.round(n * 100) / 100).toString().replace(".", ",");
 const key = t => (t || "").trim().toLowerCase().replace(/\s+/g, " ");
 const fold = t => key(t).replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const norm = t => fold(t).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const OWN = { owned: "w posiadaniu", former: "była w posiadaniu", wish: "lista życzeń", none: "" };
 const plural = (n, a, b, c) => n === 1 ? a : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 > 20)) ? b : c;
@@ -369,7 +387,7 @@ function render() {
       return { ...g, gameId: g.id, group: par ? par.name : hasItems.has(g.id) || g.isGroup ? g.name : "", exp: g.isExp, sys: g.isGroup, base: !g.isExp && !g.isGroup && (hasItems.has(g.id) || !!par) }; })
       .concat(S.items.filter(x => byId.has(x.game_id)).map(x => {
         const pg = byId.get(x.game_id), own = x.ownership_code || "none", owned = own === "owned" || own === "sale";
-        return { id: x.id, gameId: pg.id, name: x.name, type: pg.type, kind: pg.kind, own, owned, isPlayed: !!x.played, want: !!x.want_to_play,
+        return { id: x.id, itemId: x.id, gameId: pg.id, name: x.name, type: pg.type, kind: pg.kind, own, owned, isPlayed: !!x.played, want: !!x.want_to_play,
           planszeo: !!x.on_planszeo, price: x.price == null ? null : Number(x.price), shame: owned && !x.played, total: null, score: null, group: pg.name, exp: !!x.is_expansion, base: !x.is_expansion };
       }));
     const list = rows.filter(g => (match(g) || (q && key(g.group).includes(q))) && (!S.fWant || g.want) && (!S.fPlanszeo || !g.planszeo) && (!S.fNoPrice || g.price == null) && (S.fType === "all" || g.kind === S.fType) && (S.fShame ? g.shame :
@@ -378,7 +396,7 @@ function render() {
     const ownCodes = S.fOwn === "all" || S.fOwn === "owned" ? ["owned", "sale"] : [S.fOwn];
     const value = list.filter(g => ownCodes.includes(g.own)).reduce((sum, g) => sum + (g.price || 0), 0);
     $("#gCount").textContent = `${list.length} z ${rows.length} · ${value.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł`;
-    v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="grp">Grupa</span><span>Typ</span><span class="r">Partii</span><span class="r">Pkt</span><span class="r">Cena</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" data-game="${esc(g.gameId)}">
+    v.innerHTML = (list.length ? `<div class="list"><div class="row game head"><span>Gra</span><span class="grp">Grupa</span><span>Typ</span><span class="r">Partii</span><span class="r">Pkt</span><span class="r">Cena</span></div>${list.map(g => `<div role="button" tabindex="0" class="row game" ${g.itemId ? `data-item-open="${esc(g.itemId)}"` : `data-game="${esc(g.gameId)}"`}>
       <span class="name own-${esc(g.own)}">${esc(g.name)}${typeTag(g.type)}</span><span class="meta grp">${esc(g.group)}</span><span class="meta">${g.sys ? "system" : g.exp ? "dodatek" : g.base ? "podstawowa" : ""}</span><span class="meta r">${g.total ?? ""}</span>
       ${g.score == null ? '<span class="score none"></span>' : `<span class="score">${fmt(g.score)}</span>`}<span class="meta r">${g.price == null ? "" : fmt(g.price)}</span></div>`).join("")}</div>`
       : '<p class="empty">Żadna gra nie pasuje do filtrów.</p>');
@@ -595,7 +613,7 @@ function renderItems(gid) {
   const list = S.items.filter(x => x.game_id === gid);
   const opts = sel => S.owns.map(o => `<option value="${esc(o.code)}" ${o.code === sel ? "selected" : ""}>${esc(o.name)}</option>`).join("");
   const kids = S.games.filter(x => x.parentId === gid).sort((a, b) => a.name.localeCompare(b.name, "pl"));
-  $("#gItems").innerHTML = kids.map(x => `<div class="irow" data-kid="${esc(x.id)}"><span>${esc(x.name)}</span><span></span><span></span>${S.perm.update ? '<button type="button" class="btn danger" data-kid-del>Odepnij</button>' : "<span></span>"}</div>`).join("") + list.map(x => `<div class="irow" data-item="${esc(x.id)}"><span>${esc(x.name)}</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="cena" data-item-price value="${x.price == null ? "" : x.price}" ${S.perm.update ? "" : "disabled"}><select data-item-own ${S.perm.update ? "" : "disabled"}>${opts(x.ownership_code)}</select>${S.perm.delete ? '<button type="button" class="btn danger" data-item-del>Usuń</button>' : "<span></span>"}</div>`).join("");
+  $("#gItems").innerHTML = kids.map(x => `<div class="irow" data-kid="${esc(x.id)}"><span>${esc(x.name)}</span><span></span><span></span>${S.perm.update ? '<button type="button" class="btn danger" data-kid-del>Odepnij</button>' : "<span></span>"}</div>`).join("") + list.map(x => `<div class="irow" data-item="${esc(x.id)}"><span role="button" tabindex="0" data-item-name style="cursor:pointer;text-decoration:underline dotted">${esc(x.name)}</span><input type="number" min="0" step="0.01" inputmode="decimal" placeholder="cena" data-item-price value="${x.price == null ? "" : x.price}" ${S.perm.update ? "" : "disabled"}><select data-item-own ${S.perm.update ? "" : "disabled"}>${opts(x.ownership_code)}</select>${S.perm.delete ? '<button type="button" class="btn danger" data-item-del>Usuń</button>' : "<span></span>"}</div>`).join("");
 }
 async function addItem() {
   const name = $("#gItemName").value.trim().replace(/\s+/g, " ");
@@ -609,13 +627,45 @@ async function addItem() {
   try { const r = await db.insert("game_items", [{ game_id: S.editGame, name }]); S.items.push(r[0]); $("#gItemName").value = ""; renderItems(S.editGame); }
   catch (err) { writeErr(err); }
 }
+function openItem(id) {
+  const x = S.items.find(i => i.id === id); if (!x) return;
+  S.editItem = id;
+  $("#iDlgTitle").textContent = x.name;
+  $("#iName").value = x.name;
+  $("#iGame").innerHTML = [...S.games].sort((a, b) => a.name.localeCompare(b.name, "pl")).map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
+  $("#iGame").value = x.game_id;
+  $("#iOwn").innerHTML = S.owns.map(o => `<option value="${esc(o.code)}">${esc(o.name)}</option>`).join("");
+  $("#iOwn").value = x.ownership_code || "none";
+  $("#iExp").checked = !!x.is_expansion; $("#iPlayed").checked = !!x.played; $("#iWant").checked = !!x.want_to_play; $("#iPlanszeo").checked = !!x.on_planszeo;
+  $("#iPrice").value = x.price == null ? "" : x.price;
+  for (const el of $("#itemForm").querySelectorAll("input,select")) el.disabled = !S.perm.update;
+  $("#iSave").hidden = !S.perm.update;
+  const d = $("#iDel"); d.hidden = !S.perm.delete; d.classList.remove("armed"); d.textContent = "Usuń";
+  $("#itemDlg").showModal();
+}
+async function saveItem(e) {
+  e.preventDefault();
+  const x = S.items.find(i => i.id === S.editItem); if (!x) return;
+  const name = $("#iName").value.trim().replace(/\s+/g, " "); if (!name) return;
+  const body = { name, game_id: $("#iGame").value, is_expansion: $("#iExp").checked, played: $("#iPlayed").checked, want_to_play: $("#iWant").checked,
+    on_planszeo: $("#iPlanszeo").checked, ownership_code: $("#iOwn").value, price: $("#iPrice").value === "" ? null : Number($("#iPrice").value) };
+  try { await db.update("game_items", "id=eq." + encodeURIComponent(x.id), body); Object.assign(x, body); $("#itemDlg").close(); toast("Zapisano."); render(); }
+  catch (err) { writeErr(err); }
+}
+async function delItem() {
+  const b = $("#iDel");
+  if (!b.classList.contains("armed")) { b.classList.add("armed"); b.textContent = "Na pewno usunąć?"; return; }
+  try { await db.remove("game_items", "id=eq." + encodeURIComponent(S.editItem)); S.items = S.items.filter(i => i.id !== S.editItem); $("#itemDlg").close(); toast("Usunięto."); render(); }
+  catch (err) { writeErr(err); }
+}
 function gameSuggest() {
-  const raw = $("#gName").value, q = fold(raw), box = $("#gSugg"), warn = $("#gDup");
-  const dup = q && S.games.find(g => key(g.name) === key(raw) && g.id !== S.editGame);
+  const raw = $("#gName").value, q = norm(raw), box = $("#gSugg"), warn = $("#gDup");
+  const dup = q && S.games.find(g => norm(g.name) === q && g.id !== S.editGame);
   warn.hidden = !dup; warn.textContent = dup ? `Gra „${dup.name}” już jest w bazie.` : "";
   if (!$("#gSave").hidden) $("#gSave").disabled = !!dup;
-  const hits = q ? S.games.filter(g => fold(g.name).includes(q) && (!dup || g.id !== dup.id))
-    .sort((a, b) => (fold(b.name).startsWith(q) - fold(a.name).startsWith(q)) || a.name.localeCompare(b.name, "pl")).slice(0, 6) : [];
+  const words = q.split(" ");
+  const hits = q ? S.games.filter(g => words.every(w => norm(g.name).includes(w)) && (!dup || g.id !== dup.id))
+    .sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q)) || a.name.localeCompare(b.name, "pl")).slice(0, 6) : [];
   box.innerHTML = hits.length ? `<span class="sub si">Podobne w bazie:</span>` + hits.map(g => `<span class="si">${esc(g.name)}</span>`).join("") : "";
   box.hidden = !hits.length;
 }
@@ -676,6 +726,7 @@ $("#fPlanszeo").addEventListener("change", e => { S.fPlanszeo = e.target.checked
 $("#fNoPrice").addEventListener("change", e => { S.fNoPrice = e.target.checked; render(); });
 $("#fSortSel").addEventListener("change", e => { S.fSort = e.target.value; render(); });
 $("#view").addEventListener("click", e => {
+  const it = e.target.closest("[data-item-open]"); if (it) return openItem(it.dataset.itemOpen);
   const g = e.target.closest("[data-game]"); if (g) return openGame(g.dataset.game);
   const pl = e.target.closest("[data-place]"); if (pl) return openPlace(pl.dataset.place);
   const p = e.target.closest("[data-play]"); if (p && S.perm.update) openPlay(p.dataset.play);
@@ -768,6 +819,9 @@ $("#gCancel").addEventListener("click", () => closeGame());
 $("#gameDlg").addEventListener("cancel", e => { e.preventDefault(); closeGame(); });
 $("#gDel").addEventListener("click", delGame);
 $("#gItemAdd").addEventListener("click", addItem);
+$("#itemForm").addEventListener("submit", saveItem);
+$("#iCancel").addEventListener("click", () => $("#itemDlg").close());
+$("#iDel").addEventListener("click", delItem);
 $("#gItemName").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addItem(); } });
 $("#gItems").addEventListener("change", async e => {
   const row = e.target.closest("[data-item]"); if (!row) return;
@@ -783,6 +837,8 @@ $("#gItems").addEventListener("change", async e => {
   catch (err) { writeErr(err); e.target.value = it.ownership_code; }
 });
 $("#gItems").addEventListener("click", async e => {
+  const nm = e.target.closest("[data-item-name]");
+  if (nm) { const id = nm.closest("[data-item]").dataset.item; $("#gameDlg").close(); return openItem(id); }
   const k = e.target.closest("[data-kid-del]");
   if (k) {
     const id = k.closest("[data-kid]").dataset.kid, gm = S.games.find(x => x.id === id);
