@@ -579,8 +579,9 @@ function openGame(id, presetName) {
   $("#gIsGroup").checked = !!(g && g.isGroup);
   $("#gIsExp").checked = !!(g && g.isExp);
   $("#gParentList").innerHTML = S.games.filter(x => !g || x.id !== g.id).map(x => x.name).sort((a, b) => a.localeCompare(b, "pl")).map(n => `<option value="${esc(n)}">`).join("");
-  const sys = S.games.filter(x => (x.isGroup || (g && x.id === g.parentId)) && (!g || x.id !== g.id)).sort((a, b) => a.name.localeCompare(b.name, "pl"));
-  $("#gParent").innerHTML = '<option value="">—</option>' + sys.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
+  const others = S.games.filter(x => (!g || x.id !== g.id) && (!x.isExp || (g && x.id === g.parentId))).sort((a, b) => a.name.localeCompare(b.name, "pl"));
+  const opt = x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`;
+  $("#gParent").innerHTML = '<option value="">—</option><optgroup label="Systemy">' + others.filter(x => x.isGroup).map(opt).join("") + '</optgroup><optgroup label="Gry">' + others.filter(x => !x.isGroup).map(opt).join("") + "</optgroup>";
   $("#gParent").value = g && g.parentId ? g.parentId : "";
   $("#gType").value = g ? g.kind : "board";
   $("#gItemsBox").hidden = !g || (!S.perm.insert && !S.items.some(x => x.game_id === g.id));
